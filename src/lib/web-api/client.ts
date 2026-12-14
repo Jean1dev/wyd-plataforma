@@ -17,6 +17,27 @@ type AccountClient = {
     options: grpc.CallOptions,
     cb: (err: grpc.ServiceError | null, res: IssuePlayCodeResponse) => void,
   ): void;
+  ChangePassword(
+    req: ChangePasswordRequest,
+    cb: (err: grpc.ServiceError | null, res: ChangePasswordResponse) => void,
+  ): void;
+};
+
+export type ChangePasswordRequest = {
+  /** int64 → string (proto-loader `longs: String`). Always from the session cookie. */
+  account_id: string;
+  current_password: string;
+  new_password: string;
+};
+
+export type ChangePasswordResponse = {
+  result:
+    | "CHANGE_PASSWORD_RESULT_OK"
+    | "CHANGE_PASSWORD_RESULT_WRONG_PASSWORD"
+    | "CHANGE_PASSWORD_RESULT_INVALID"
+    | "CHANGE_PASSWORD_RESULT_NO_ACCOUNT"
+    | "CHANGE_PASSWORD_RESULT_BLOCKED"
+    | "CHANGE_PASSWORD_RESULT_UNSPECIFIED";
 };
 
 export type CreateAccountRequest = {
@@ -106,5 +127,12 @@ export function issuePlayCodeRpc(req: IssuePlayCodeRequest, timeoutMs: number): 
   const c = accountClient();
   return new Promise((resolve, reject) => {
     c.IssuePlayCode(req, { deadline: Date.now() + timeoutMs }, (err, res) => (err ? reject(err) : resolve(res)));
+  });
+}
+
+export function changePasswordRpc(req: ChangePasswordRequest): Promise<ChangePasswordResponse> {
+  const c = accountClient();
+  return new Promise((resolve, reject) => {
+    c.ChangePassword(req, (err, res) => (err ? reject(err) : resolve(res)));
   });
 }

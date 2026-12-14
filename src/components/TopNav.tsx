@@ -135,6 +135,10 @@ export function TopNav({ userName, isModerator = false, donateBalance }: TopNavP
             </div>
           </div>
 
+          <Link href="/conta" className="wyd-icon-btn" title="Trocar senha">
+            Conta
+          </Link>
+
           <button type="button" title="Sair" onClick={logout} className="wyd-icon-btn">
             Sair
           </button>
