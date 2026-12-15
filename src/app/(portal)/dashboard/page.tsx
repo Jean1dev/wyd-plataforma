@@ -5,6 +5,8 @@ import { characterRpc } from "@/lib/web-api/character-client";
 import { normalizeCharacterSummary, type CharacterSummaryView } from "@/lib/web-api/character-normalize";
 import { getDonateBalance } from "@/lib/donate/balance";
 import { formatDonate as formatIntegerLike } from "@/lib/donate/format";
+import { getServerStatus } from "@/lib/web-api/server-status-client";
+import { onlineCard, type OnlineCard } from "@/lib/server-status";
 
 type CharactersState =
   | { status: "ready"; characters: CharacterSummaryView[] }
@@ -32,6 +34,14 @@ async function loadDonateBalance(): Promise<BalanceState> {
   return balance === null ? { status: "unavailable", balance: "0" } : { status: "ready", balance };
 }
 
+async function loadOnlineCard(): Promise<OnlineCard> {
+  try {
+    return onlineCard(await getServerStatus());
+  } catch {
+    return onlineCard(null);
+  }
+}
+
 function characterMaxStat(c: CharacterSummaryView, key: "hp" | "mp") {
   return key === "hp" ? c.maxHp : c.maxMp;
 }
@@ -46,7 +56,11 @@ function characterAttributes(c: CharacterSummaryView) {
 }
 
 export default async function DashboardPage() {
-  const [charactersState, balanceState] = await Promise.all([loadCharacters(), loadDonateBalance()]);
+  const [charactersState, balanceState, online] = await Promise.all([
+    loadCharacters(),
+    loadDonateBalance(),
+    loadOnlineCard(),
+  ]);
   const characters = charactersState.characters;
 
   return (
@@ -84,7 +98,12 @@ export default async function DashboardPage() {
         }}
       >
         <div className="wyd-frame">
-          <Stat label="Jogadores Online" value="1.284" accent="var(--emerald-400)" sub="pico hoje: 1.902" />
+          <Stat
+            label="Jogadores Online"
+            value={online.value}
+            accent={online.live ? "var(--emerald-400)" : "var(--text-muted)"}
+            sub={online.sub}
+          />
         </div>
         <div className="wyd-frame wyd-frame--gold">
           <Stat

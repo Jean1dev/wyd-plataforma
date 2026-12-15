@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { assertSameOrigin, requireModerator } from "@/lib/auth/require-moderator";
-import { uploadClientObject } from "@/lib/launcher-storage";
-import { Readable } from "node:stream";
+import { checkClientUpload } from "@/lib/launcher-config";
+import { CLIENT_UPLOAD_HEADERS, getClientUploadUrl, LAUNCHER_CLIENT_KEY } from "@/lib/launcher-storage";
 
 async function authorize() {
   const originError = await assertSameOrigin();
@@ -10,18 +10,18 @@ async function authorize() {
   return guard.ok ? null : guard.response;
 }
 
-export async function PUT(request: Request) {
+// Returns a presigned PUT URL: the browser sends the ZIP straight to the bucket,
+// because a Vercel Function rejects request bodies over ~4.5 MB (issue #32).
+export async function POST(request: Request) {
   const denied = await authorize();
   if (denied) return denied;
-  const size = Number(request.headers.get("content-length") ?? 0);
-  const contentType = request.headers.get("content-type") ?? "";
-  if (!request.body || !contentType.toLowerCase().startsWith("application/zip")) return NextResponse.json({ error: "zip_required" }, { status: 400 });
-  if (size > 2 * 1024 * 1024 * 1024) return NextResponse.json({ error: "file_too_large" }, { status: 413 });
+  const check = checkClientUpload(await request.json().catch(() => null));
+  if (!check.ok) return NextResponse.json({ error: check.error }, { status: check.error === "file_too_large" ? 413 : 400 });
   try {
-    await uploadClientObject(Readable.fromWeb(request.body as unknown as import("node:stream/web").ReadableStream<Uint8Array>), size || undefined);
-    return NextResponse.json({ ok: true, key: "launcher/client/latest.zip" });
+    const url = await getClientUploadUrl();
+    return NextResponse.json({ url, headers: CLIENT_UPLOAD_HEADERS, key: LAUNCHER_CLIENT_KEY }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("launcher upload", error);
+    console.error("launcher upload url", error);
     return NextResponse.json({ error: "storage_unavailable" }, { status: 503 });
   }
 }

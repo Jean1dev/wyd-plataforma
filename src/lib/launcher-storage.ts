@@ -2,7 +2,6 @@ import "server-only";
 
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { Readable } from "node:stream";
 import { cleanStorageValue } from "./launcher-config";
 
 const bucket = cleanStorageValue(process.env.AWS_S3_BUCKET_NAME) ?? cleanStorageValue(process.env.BUCKET);
@@ -25,16 +24,20 @@ function storageClient() {
 
 export const LAUNCHER_CLIENT_KEY = "launcher/client/latest.zip";
 
-export async function uploadClientObject(body: Readable, contentLength?: number) {
+// Headers the browser must send with the presigned PUT: they are part of the
+// signature, so the object keeps the type and cache policy set here.
+export const CLIENT_UPLOAD_HEADERS = { "Content-Type": "application/zip", "Cache-Control": "no-cache" } as const;
+
+// Presigned PUT so the moderator's browser uploads the client straight to the
+// bucket (issue #32: a Vercel Function rejects bodies over ~4.5 MB with 413).
+export async function getClientUploadUrl() {
   const client = storageClient();
-  await client.send(new PutObjectCommand({
+  return getSignedUrl(client, new PutObjectCommand({
     Bucket: bucket,
     Key: LAUNCHER_CLIENT_KEY,
-    ContentType: "application/zip",
-    CacheControl: "no-cache",
-    ...(contentLength != null ? { ContentLength: contentLength } : {}),
-    Body: body,
-  }));
+    ContentType: CLIENT_UPLOAD_HEADERS["Content-Type"],
+    CacheControl: CLIENT_UPLOAD_HEADERS["Cache-Control"],
+  }), { expiresIn: 900, signableHeaders: new Set(["content-type", "cache-control"]) });
 }
 
 // The client is ~200 MB: hand out a short-lived signed URL so the download goes
