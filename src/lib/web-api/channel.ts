@@ -5,6 +5,8 @@ import path from "node:path";
 import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
 
+import { issueWebApiAssertion, webApiAuthSecret } from "@/lib/web-api-auth";
+
 export function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -32,10 +34,26 @@ export function credentials(): grpc.ChannelCredentials {
   return grpc.credentials.createSsl();
 }
 
-export function channelOptions(): grpc.ChannelOptions {
-  return process.env.WEB_API_SERVER_NAME
+// Signs every call with a single-use assertion bound to the gRPC method
+// (w2pp-OpenWYD webauth, issue #369) when WEB_API_AUTH_SECRET is set. The
+// webserver checks it under -web-auth=warn|enforce and ignores it under off.
+function authInterceptor(secret: string): grpc.Interceptor {
+  return (options, nextCall) =>
+    new grpc.InterceptingCall(nextCall(options), {
+      start(metadata, listener, next) {
+        metadata.set("authorization", `Bearer ${issueWebApiAssertion(secret, options.method_definition.path)}`);
+        next(metadata, listener);
+      },
+    });
+}
+
+export function channelOptions(): grpc.ClientOptions {
+  const opts: grpc.ClientOptions = process.env.WEB_API_SERVER_NAME
     ? { "grpc.ssl_target_name_override": process.env.WEB_API_SERVER_NAME }
     : {};
+  const secret = webApiAuthSecret();
+  if (secret) opts.interceptors = [authInterceptor(secret)];
+  return opts;
 }
 
 export function webApiAddress(): string {
